@@ -3,7 +3,7 @@
 `dnssec-bind9-jwk` converts DNSSEC keys, public and private, between
 the key files that BIND 9's `dnssec-keygen` writes and JSON Web Keys
 (JWK), as [draft-schlyter-dnsop-dnssec-jwk-00][draft] describes. It is
-one Python 3 script, about 90 lines without its licence header, using
+one Python 3 script, about 110 lines without its licence header, using
 only the standard library. It is short enough to paste into an e-mail,
 and that is the point: it shows how little the draft asks of an
 implementation, and where the draft leaves room for doubt.
