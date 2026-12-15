@@ -22,6 +22,10 @@ exactly right.
   and `dnssec-verify` are installed, and the library part if jwcrypto,
   dnspython and cryptography are. Each says it was skipped otherwise.
 - `tests/libcheck.py`: the library part.
+- `tests/fuzz.py`: mutated JWKs and `.key` files, each of which must be
+  converted or refused with exit status 1 and a message. Decision
+  0007's ASan and UBSan are for C; for Python, a traceback is the
+  crash this looks for.
 - `tests/draft/`: the draft's appendix A keys, from its
   `draft-schlyter-dnsop-dnssec-jwk-00` tag. They are IETF text, not
   under LICENCE (see the README there). Do not edit them. If the draft
@@ -51,6 +55,12 @@ exactly right.
   the private key is the public key's pair; the draft asks consumers
   to. Leave it so unless the maintainer decides otherwise: it would
   mean a dependency or a great many lines.
+- Bad input is refused with a message on standard error and exit
+  status 1, never a traceback: the entry point turns any exception into
+  a message, and `refuses` in the tests checks for that. Decode and
+  check everything before writing any file.
+- Python's base64 decoders skip characters outside the alphabet, so
+  `unb64u` checks the alphabet itself.
 - When adding tests, break the script on purpose and check that they
   notice.
 

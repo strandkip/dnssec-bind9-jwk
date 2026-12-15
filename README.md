@@ -57,8 +57,9 @@ BIND signs with the result as it would with its own key files.
 
 Before writing anything, it checks what it can without doing any
 cryptography: that the key type, curve or parameter set and length
-match the DNSSEC algorithm, that the protocol is 3, that an RSA key has
-no `oth`, and that the key tag is the key's. A JWK whose `dnskey` has
+match the DNSSEC algorithm, that the protocol is 3, that an RSA private
+key has all its parameters and no `oth`, that base64url is base64url,
+and that the key tag is the key's. A JWK whose `dnskey` has
 been changed without its key tag being changed too is refused:
 
     $ dnssec-bind9-jwk ksk.jwk
@@ -115,7 +116,11 @@ or copy `dnssec-bind9-jwk` anywhere on your PATH. The manual page is
 
 The tests run under any POSIX sh and print TAP. The first part needs
 only Python: the five example keys in the draft's appendix A, each
-converted to BIND files and back again, and keys that must be refused.
+converted to BIND files and back again; keys and files that must be
+refused with a message, not a Python traceback; and a few hundred
+randomly mutated JWKs and `.key` files, each of which must be converted
+or refused cleanly (set `FUZZ_SEED` to repeat a run, `FUZZ_COUNT` for
+more).
 The rest runs where it can, and says it was skipped where it cannot:
 
 - with BIND 9's `dnssec-keygen`, `dnssec-signzone` and `dnssec-verify`,

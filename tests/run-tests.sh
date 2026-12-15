@@ -21,8 +21,9 @@
 #
 
 # Tests for dnssec-bind9-jwk, printing TAP.  The first part needs only
-# python3: the draft's own example keys, and keys the tool must refuse.
-# The rest runs where it can, and is skipped where it cannot: BIND 9's
+# python3: the draft's own example keys, keys and files the tool must
+# refuse with a message rather than a traceback, and fuzz.py's mutated
+# input (FUZZ_COUNT cases from FUZZ_SEED, if set).  The rest runs where it can, and is skipped where it cannot: BIND 9's
 # dnssec-keygen, dnssec-signzone and dnssec-verify for keys made by
 # BIND itself, and the Python modules jwcrypto, dnspython and
 # cryptography to check the JWKs with a JOSE library.
@@ -69,13 +70,17 @@ check() {
   fi
 }
 
-# refuses DESCRIPTION COMMAND...: ok if the command fails
+# refuses DESCRIPTION COMMAND...: ok if the command fails with a
+# message, not a Python traceback
 refuses() {
   desc=$1
   shift
-  if "$@" >/dev/null 2>&1
+  if "$@" >/dev/null 2>"$tmp/stderr"
   then
     notok "$desc"
+  elif [ ! -s "$tmp/stderr" ] || grep -q Traceback "$tmp/stderr"
+  then
+    notok "$desc: no message, or a traceback"
   else
     ok "$desc"
   fi
@@ -182,6 +187,37 @@ edit "$ed" 'j["dnskey"]["algorithm"] = 12; del j["dnskey"]["keytag"]' \
 refuses "algorithm with no JWK form" conv "$d" gost.jwk
 edit "$rsa" 'j["oth"] = []; del j["dnskey"]["keytag"]' "$d/oth.jwk"
 refuses "RSA key with oth" conv "$d" oth.jwk
+edit "$rsa" 'for m in ("p", "q", "dp", "dq", "qi"): del j[m]' "$d/donly.jwk"
+refuses "RSA private key with d alone" conv "$d" donly.jwk
+check "and it says the key is inconsistent" grep -q 'inconsistent key' \
+  "$tmp/stderr"
+edit "$ed" 'j["x"] = j["x"][:10] + "+" + j["x"][11:]; del j["dnskey"]["keytag"]' \
+  "$d/plus.jwk"
+refuses "base64 rather than base64url" conv "$d" plus.jwk
+edit "$ed" 'j["d"] = j["d"][:10] + "    " + j["d"][10:]' "$d/space.jwk"
+refuses "white space in base64url" conv "$d" space.jwk
+edit "$ed" 'j["dnskey"]["name"] = "b\\256d.example."' "$d/octet.jwk"
+refuses "name with an escape that is not an octet" conv "$d" octet.jwk
+echo '{"kty": "OKP"' >"$d/json.jwk"
+refuses "not JSON" conv "$d" json.jwk
+edit "$ed" 'del j["dnskey"]' "$d/nodnskey.jwk"
+refuses "no dnskey member" conv "$d" nodnskey.jwk
+refuses "no argument" "$PYTHON" -I "$prog"
+refuses "no such file" conv "$d" Knone.+015+00000
+mkdir "$d/bad"
+printf '%s\n' '; no DNSKEY here' >"$d/bad/Knokey.+015+00001.key"
+refuses ".key file without a DNSKEY record" conv "$d/bad" Knokey.+015+00001
+printf '%s\n' 'example.com. IN DNSKEY 256 3 8 AwEA' >"$d/bad/Kshort.+008+00002.key"
+refuses ".key file with an RSA key but no modulus" conv "$d/bad" Kshort.+008+00002
+printf '%s\n' 'example.com. IN DNSKEY 256 3 8 AA==' >"$d/bad/Kshort.+008+00003.key"
+refuses ".key file with an RSA key of one octet" conv "$d/bad" Kshort.+008+00003
+printf '%s\n' 'example.com. IN DNSKEY 256 3 13 AAAA' >"$d/bad/Kshort.+013+00004.key"
+refuses ".key file with a short ECDSA key" conv "$d/bad" Kshort.+013+00004
+mkdir "$d/rsa"
+(cd "$d/rsa" && "$PYTHON" -I "$prog" "$rsa") >/dev/null 2>&1
+grep -v '^Prime2:' "$d/rsa/Kexample.com.+008+49458.private" >"$d/rsa/p"
+mv "$d/rsa/p" "$d/rsa/Kexample.com.+008+49458.private"
+refuses ".private file missing a field" conv "$d/rsa" Kexample.com.+008+49458
 if ls "$d"/K* >/dev/null 2>&1
 then
   notok "refused keys leave no files"
@@ -199,8 +235,8 @@ mkdir "$d/pub"
 edit "$ed" 'del j["d"]' "$d/pub/pub.jwk"
 conv "$d/pub" pub.jwk >/dev/null 2>&1
 check "public JWK gives a .key file" [ -f "$d/pub/Kexample.com.+015+63713.key" ]
-refuses "public JWK gives no .private file" \
-  [ -f "$d/pub/Kexample.com.+015+63713.private" ]
+check "public JWK gives no .private file" \
+  test ! -f "$d/pub/Kexample.com.+015+63713.private"
 conv "$d/pub" Kexample.com.+015+63713.key >"$d/pub/back.jwk" 2>/dev/null
 check "public .key file gives the public JWK" \
   samejson "$d/pub/back.jwk" "$d/pub/pub.jwk"
@@ -311,10 +347,8 @@ else
   skip "no dnssec-keygen, dnssec-signzone and dnssec-verify"
 fi
 
-# The JWKs, checked with a JOSE library.
-if "$PYTHON" -c 'import jwcrypto, dns.dnssec, cryptography' 2>/dev/null
-then
-  "$PYTHON" "$here/libcheck.py" "$prog" "$tmp" >"$tmp/lib.out" 2>&1
+# relay FILE: number the ok, not ok and skip lines that a helper wrote
+relay() {
   while IFS= read -r line
   do
     case $line in
@@ -335,7 +369,22 @@ then
         ;;
 
     esac
-  done <"$tmp/lib.out"
+  done <"$1"
+}
+
+# Mutated input, which must be converted or refused, never a traceback.
+# FUZZ_COUNT cases, 200 by default, from FUZZ_SEED, or a random seed
+# that the output names.
+# shellcheck disable=SC2086
+"$PYTHON" -I "$here/fuzz.py" "$prog" "$tmp" "${FUZZ_COUNT:-200}" \
+  ${FUZZ_SEED-} >"$tmp/fuzz.out" 2>&1
+relay "$tmp/fuzz.out"
+
+# The JWKs, checked with a JOSE library.
+if "$PYTHON" -c 'import jwcrypto, dns.dnssec, cryptography' 2>/dev/null
+then
+  "$PYTHON" "$here/libcheck.py" "$prog" "$tmp" >"$tmp/lib.out" 2>&1
+  relay "$tmp/lib.out"
 else
   skip "no jwcrypto, dnspython and cryptography for $PYTHON"
 fi

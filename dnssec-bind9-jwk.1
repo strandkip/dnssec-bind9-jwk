@@ -73,10 +73,11 @@ The algorithms are 5, 7, 8 and 10 (RSA), 13 and 14 (ECDSA), 15 and 16
 Before writing anything,
 .Nm
 checks that the key type, curve or parameter set and length of the
-key match the DNSSEC algorithm, that the protocol is 3, that an RSA key
-has no
+key match the DNSSEC algorithm, that the protocol is 3, that an RSA
+private key has all its parameters and no
 .Dq oth ,
-and that the key tag, if the JWK gives one, is the key's.
+that base64url is base64url, and that the key tag, if the JWK gives
+one, is the key's.
 It does not check that the private key is the pair of the public key.
 .Pp
 Owner names in the JWK are written with
@@ -99,6 +100,8 @@ and
 has no place in the JWK and is lost on the way through.
 .Sh EXIT STATUS
 .Ex -std
+A key or file that cannot be converted is refused with a message on
+standard error.
 .Sh EXAMPLES
 Make a key with BIND and turn it into a JWK:
 .Bd -literal -offset indent
