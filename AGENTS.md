@@ -73,6 +73,16 @@ CI (`.github/workflows/test.yml`) runs the tests with and without the
 Python modules, under sh, dash, bash --posix and joksh, with Ubuntu's
 BIND tools.
 
+GitHub has no hosted OpenBSD runners, so OpenBSD is tested by hand, in
+the maintainer's OpenBSD test VM, before a release and after any change
+to the tests' shell or to how the BIND tools are driven. On 15 December
+2026, OpenBSD 8.0 arm64 with its python 3.14.7, isc-bind 9.20.29,
+py3-cryptography 49.0.0 and py3-dnspython 2.8.0 passed `make test`
+with OpenBSD's make and /bin/sh, and a run with `FUZZ_SEED=7`. Four
+tests were skipped: that BIND makes no Ed448 or ML-DSA-44 keys
+(probably LibreSSL, not confirmed), and jwcrypto is not packaged, so
+the library part did not run there.
+
 ## Review
 
 `.github/workflows/review.yml` has Lumo review each pull request once,
