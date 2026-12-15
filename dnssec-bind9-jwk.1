@@ -1,0 +1,158 @@
+.\"	Copyright (c) 2026 Joe Abley
+.\"
+.\"	Permission to use, copy, modify, and distribute this software for any
+.\"	purpose with or without fee is hereby granted, provided that the above
+.\"	copyright notice and this permission notice appear in all copies.
+.\"
+.\"	THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+.\"	WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+.\"	MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+.\"	ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+.\"	WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+.\"	ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+.\"	OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+.\"
+.\"	Where any part of this software is not protected by copyright, the
+.\"	author claims no rights in it, and anyone may use, copy, modify and
+.\"	distribute it for any purpose without restriction. The disclaimer
+.\"	above applies to it too.
+.\"
+.Dd $Mdocdate: December 15 2026 $
+.Dt DNSSEC-BIND9-JWK 1
+.Os
+.Sh NAME
+.Nm dnssec-bind9-jwk
+.Nd convert DNSSEC keys between BIND 9 key files and JWK
+.Sh SYNOPSIS
+.Nm
+.Ar Knnnn.+aaa+iiiii
+.Nm
+.Ar file.jwk
+.Sh DESCRIPTION
+.Nm
+converts a DNSSEC key between the key files that BIND 9's
+.Xr dnssec-keygen 1
+writes and a JSON Web Key (JWK), as
+draft-schlyter-dnsop-dnssec-jwk-00 describes.
+It works in either direction, with public keys alone or with private
+keys too.
+.Pp
+Given the name of a pair of BIND key files, with or without
+.Pa .key
+or
+.Pa .private
+on the end,
+.Nm
+reads the DNSKEY record from the
+.Pa .key
+file and writes the JWK to standard output.
+If there is a
+.Pa .private
+file, its private key goes into the JWK too.
+The JWK has a
+.Dq kid ,
+the RFC 7638 thumbprint of the key, and a
+.Dq dnskey
+member with the owner name, flags, protocol, algorithm and key tag.
+.Pp
+Given anything else,
+.Nm
+reads it as a JWK and writes
+.Pa Knnnn.+aaa+iiiii.key
+in the current directory, and
+.Pa Knnnn.+aaa+iiiii.private
+too if the JWK holds a private key, named as BIND names them.
+It prints the name of the pair.
+It will not overwrite a
+.Pa .private
+file, which it creates with mode 0600.
+.Pp
+The algorithms are 5, 7, 8 and 10 (RSA), 13 and 14 (ECDSA), 15 and 16
+(EdDSA), and 18 (ML-DSA-44).
+.Pp
+Before writing anything,
+.Nm
+checks that the key type, curve or parameter set and length of the
+key match the DNSSEC algorithm, that the protocol is 3, that an RSA key
+has no
+.Dq oth ,
+and that the key tag, if the JWK gives one, is the key's.
+It does not check that the private key is the pair of the public key.
+.Pp
+Owner names in the JWK are written with
+.Sq \eDDD
+escapes for
+.Sq \&. ,
+.Sq \e
+and the other characters that are special in master files, and for
+any octet that is not printable ASCII, as the draft asks.
+BIND writes
+.Sq \e. ,
+which
+.Nm
+rewrites.
+.Pp
+Key timing metadata, such as
+.Dq Created
+and
+.Dq Activate ,
+has no place in the JWK and is lost on the way through.
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Make a key with BIND and turn it into a JWK:
+.Bd -literal -offset indent
+$ dnssec-keygen -a ED25519 example.com
+Kexample.com.+015+10018
+$ dnssec-bind9-jwk Kexample.com.+015+10018 >k.jwk
+.Ed
+.Pp
+And back again, somewhere else:
+.Bd -literal -offset indent
+$ dnssec-bind9-jwk ../k.jwk
+Kexample.com.+015+10018
+.Ed
+.Pp
+Only the public key:
+.Bd -literal -offset indent
+$ dnssec-bind9-jwk Kexample.com.+015+10018.key
+.Ed
+.Pp
+That prints the private key too if the
+.Pa .private
+file is there; leave it out, or remove
+.Dq d
+from the JWK, to give the public key alone.
+.Sh SEE ALSO
+.Xr dnssec-keygen 1 ,
+.Xr dnssec-signzone 1
+.Rs
+.%A J. Schlyter
+.%T JSON Web Key (JWK) for DNSSEC
+.%R draft-schlyter-dnsop-dnssec-jwk-00
+.%D November 2026
+.Re
+.Rs
+.%A M. Jones
+.%T JSON Web Key (JWK)
+.%R RFC 7517
+.%D May 2015
+.Re
+.Rs
+.%A R. Arends
+.%A R. Austein
+.%A M. Larson
+.%A D. Massey
+.%A S. Rose
+.%T Resource Records for the DNS Security Extensions
+.%R RFC 4034
+.%D March 2005
+.Re
+.Sh CAVEATS
+The BIND key file format is defined only by BIND's source.
+.Nm
+follows BIND 9.18 and later, Private-key-format v1.3.
+.Pp
+Private algorithms 253 and 254 cannot be represented in a JWK under
+the draft, and neither can algorithms 17 and 23, which have no JWK
+curve names.

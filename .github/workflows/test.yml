@@ -1,0 +1,70 @@
+#
+# Copyright (c) 2026 Joe Abley
+#
+# Permission to use, copy, modify, and distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+#
+# Where any part of this software is not protected by copyright, the
+# author claims no rights in it, and anyone may use, copy, modify and
+# distribute it for any purpose without restriction. The disclaimer
+# above applies to it too.
+#
+
+# Run the tests on every push and pull request, under sh, dash,
+# bash --posix and joksh (OpenBSD's sh, ported), with BIND 9's tools
+# and the Python modules that check the JWKs, so that nothing is
+# skipped; then once more without the modules, as most people will
+# run them. Lint the manual and the test script.
+
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+              bind9-utils dash mandoc shellcheck python3-venv
+      - name: Install the Python modules for the tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install \
+              jwcrypto==1.6.3 dnspython==2.9.2 cryptography==50.0.1
+      - name: Test with the standard library alone
+        run: make test
+      - name: Test under dash
+        run: make test SH=dash PYTHON="$RUNNER_TEMP/venv/bin/python3"
+      - name: Test under bash --posix
+        run: PYTHON="$RUNNER_TEMP/venv/bin/python3" bash --posix tests/run-tests.sh
+      # OpenBSD's sh differs from the others in ways Linux CI cannot
+      # otherwise catch. Ubuntu has no oksh, so build joksh.
+      - uses: actions/checkout@v5
+        with:
+          repository: strandkip/joksh
+          ref: joksh-1.0
+          path: joksh
+      - run: cd joksh && ./configure && make
+      - name: Test under joksh
+        run: PYTHON="$RUNNER_TEMP/venv/bin/python3" joksh/joksh tests/run-tests.sh
+      - name: Lint
+        run: make lint
