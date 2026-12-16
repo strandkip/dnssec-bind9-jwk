@@ -1,0 +1,9 @@
+# What this repository is and where it stands, for its GitHub
+# description and topics and for https://github.com/strandkip. Keep it
+# true: change it in the same pull request as the work that changes it.
+# The keys are described in tools/profile in strandkip/conventions.
+rank: 90
+description: Converts DNSSEC keys between BIND 9 key files and JWK, as draft-schlyter-dnsop-dnssec-jwk describes. Small enough to paste into an e-mail, which is rather the point.
+state: new
+agents: converts DNSSEC keys between BIND 9 key files and JWK, per
+agents: draft-schlyter-dnsop-dnssec-jwk. Python 3, standard library only.
