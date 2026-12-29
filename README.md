@@ -3,7 +3,7 @@
 `dnssec-bind9-jwk` converts DNSSEC keys, public and private, between
 the key files that BIND 9's `dnssec-keygen` writes and JSON Web Keys
 (JWK), as [draft-schlyter-dnsop-dnssec-jwk-00][draft] describes. It is
-one Python 3 script, about 110 lines without its licence header, using
+one Python 3 script, about 115 lines without its licence header, using
 only the standard library. It is short enough to paste into an e-mail,
 and that is the point: it shows how little the draft asks of an
 implementation, and where the draft leaves room for doubt.
@@ -15,6 +15,7 @@ Give it the name of a pair of BIND key files, with or without `.key` or
 
     $ dnssec-keygen -a ED25519 example.com
     Kexample.com.+015+47320
+    $ umask 077
     $ dnssec-bind9-jwk Kexample.com.+015+47320 >k.jwk
     $ cat k.jwk
     {
@@ -36,7 +37,8 @@ Give it the name of a pair of BIND key files, with or without `.key` or
 
 `kid` is the key's RFC 7638 thumbprint, as the draft recommends. The
 private key, `d`, is there because `Kexample.com.+015+47320.private`
-is. With only the `.key` file, the JWK holds the public key alone.
+is, which is why the example sets `umask 077` first. With only the
+`.key` file, the JWK holds the public key alone.
 
 ## From JWK to BIND
 
@@ -52,7 +54,8 @@ directory, named as BIND names them, and prints their name:
     Algorithm: 15
     PrivateKey: nstvbjp49EZAc6naP+6yOz+2hpJsPCCgsvp2OVLDlMs=
 
-The `.private` file is created with mode 0600, and never overwritten.
+The `.private` file is created with mode 0600. Neither file is ever
+overwritten: if one is already there, nothing is written.
 BIND signs with the result as it would with its own key files.
 
 Before writing anything, it checks what it can without doing any

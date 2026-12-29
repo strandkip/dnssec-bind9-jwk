@@ -256,6 +256,24 @@ mkdir "$d/name/out"
 check "and its file name is as BIND makes it" \
   [ "$(conv "$d/name/out" ../k.jwk)" = Kex%2Eample.com.+015+63713 ]
 
+# A name in a JWK reaches the .key file escaped, on its one line.
+edit "$ed" 'j["dnskey"]["name"] = "a b;\nc$.example."' "$d/name/odd.jwk"
+odd=$(conv "$d/name" odd.jwk 2>/dev/null)
+check "an odd name is escaped in the .key file" [ "$(cat "$d/name/$odd.key")" = \
+  "a\\032b\\059\\010c\\036.example. IN DNSKEY 256 3 15 $x" ]
+edit "$ed" 'j["dnskey"]["name"] = ""' "$d/name/none.jwk"
+refuses "an empty name" conv "$d/name" none.jwk
+
+# Files already there stay as they are, and nothing is written.
+mkdir "$d/there"
+echo mine >"$d/there/Kexample.com.+015+63713.key"
+refuses "an existing .key file is not overwritten" conv "$d/there" "$ed"
+check "and is as it was, alone" [ "$(cat "$d/there"/*)" = mine ]
+mv "$d/there/Kexample.com.+015+63713.key" \
+  "$d/there/Kexample.com.+015+63713.private"
+refuses "nor is a .private file" conv "$d/there" "$ed"
+check "and no .key file is left beside it" [ "$(cat "$d/there"/*)" = mine ]
+
 # Keys made by BIND itself: to JWK, back again, and signing with them.
 if command -v dnssec-keygen >/dev/null && command -v dnssec-signzone >/dev/null &&
   command -v dnssec-verify >/dev/null

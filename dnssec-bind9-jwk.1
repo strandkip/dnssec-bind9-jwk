@@ -17,7 +17,7 @@
 .\"	distribute it for any purpose without restriction. The disclaimer
 .\"	above applies to it too.
 .\"
-.Dd $Mdocdate: December 15 2026 $
+.Dd $Mdocdate: December 29 2026 $
 .Dt DNSSEC-BIND9-JWK 1
 .Os
 .Sh NAME
@@ -63,9 +63,10 @@ in the current directory, and
 .Pa Knnnn.+aaa+iiiii.private
 too if the JWK holds a private key, named as BIND names them.
 It prints the name of the pair.
-It will not overwrite a
+If either file is already there, it writes neither.
+The
 .Pa .private
-file, which it creates with mode 0600.
+file is created with mode 0600.
 .Pp
 The algorithms are 5, 7, 8 and 10 (RSA), 13 and 14 (ECDSA), 15 and 16
 (EdDSA), and 18 (ML-DSA-44).
@@ -107,8 +108,12 @@ Make a key with BIND and turn it into a JWK:
 .Bd -literal -offset indent
 $ dnssec-keygen -a ED25519 example.com
 Kexample.com.+015+10018
+$ umask 077
 $ dnssec-bind9-jwk Kexample.com.+015+10018 >k.jwk
 .Ed
+.Pp
+The JWK holds the private key, and the umask keeps the file from
+others.
 .Pp
 And back again, somewhere else:
 .Bd -literal -offset indent
@@ -123,9 +128,22 @@ $ dnssec-bind9-jwk Kexample.com.+015+10018.key
 .Pp
 That prints the private key too if the
 .Pa .private
-file is there; leave it out, or remove
+file is there, so do it in a directory that has only the
+.Pa .key
+file.
+To take the private key out of a JWK by hand, remove
 .Dq d
-from the JWK, to give the public key alone.
+from an ECDSA or EdDSA key,
+.Dq priv
+from an ML-DSA-44 key, and
+.Dq d ,
+.Dq p ,
+.Dq q ,
+.Dq dp ,
+.Dq dq
+and
+.Dq qi
+from an RSA key.
 .Sh SEE ALSO
 .Xr dnssec-keygen 1 ,
 .Xr dnssec-signzone 1
