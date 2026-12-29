@@ -21,7 +21,8 @@
 #
 # DNSSEC keys between BIND 9 key files and JWK, after
 # draft-schlyter-dnsop-dnssec-jwk-00.  Python 3, standard library only.
-#   dnssec-bind9-jwk Kexample.com.+013+43035 >k.jwk  (adds .private, if any)
+#   umask 077              the JWK holds the private key, if there is one
+#   dnssec-bind9-jwk Kexample.com.+013+43035 >k.jwk
 #   dnssec-bind9-jwk k.jwk     writes K*.key, and K*.private if private
 import base64, hashlib, json, os, re, sys
 
@@ -56,6 +57,10 @@ def rename(name, g):  # rewrite each octet of a presentation-format name
         return c if m[3] else g(c)
     return re.sub(r'\\(\d{3})|\\(.)|(\.)|(.)', f, name, flags=re.S)
 
+def escape(name):  # the draft wants \DDD, not \.
+    return rename(name, lambda c: c if '!' <= c <= '~' and c not in
+                  '.\\"();@$' else '\\%03d' % ord(c))
+
 def tojwk(base):
     t = next(l.split() for l in open(base + '.key')
              if 'DNSKEY' in l.split()[:4])
@@ -82,9 +87,7 @@ def tojwk(base):
                  for l in open(base + '.private') if ': ' in l)
         for j, b in [(privm, 'PrivateKey')] if alg in OTHER else RSAPRIV:
             jwk[j] = b64u(base64.b64decode(p[b]))
-    name = rename(t[0], lambda c: c if '!' <= c <= '~' and c not in '.\\"();@$'
-                  else '\\%03d' % ord(c))  # the draft wants \DDD, not \.
-    jwk['dnskey'] = {'name': name, 'flags': flags, 'protocol': proto,
+    jwk['dnskey'] = {'name': escape(t[0]), 'flags': flags, 'protocol': proto,
                      'algorithm': alg, 'keytag': keytag(flags, proto, alg, pub)}
     print(json.dumps(jwk, indent=2))
 
@@ -104,7 +107,7 @@ def tobind(jwk):
     else:
         sys.exit('algorithm %d has no JWK form' % alg)
     tag = keytag(flags, proto, alg, pub)
-    if not ok or proto != 3 or k.get('keytag', tag) != tag:
+    if not ok or not name or proto != 3 or k.get('keytag', tag) != tag:
         sys.exit('inconsistent key')
     priv = ['%s: %s' % (b, b64(unb64u(jwk[j]))) for j, b in
             ([(privm, 'PrivateKey')] if alg in OTHER else
@@ -112,8 +115,11 @@ def tobind(jwk):
             ] if privm in jwk else []
     base = 'K%s+%03d+%05d' % (rename(name, lambda c: c.lower()  # as BIND does
         if re.match(r'[\w-]$', c, re.A) else '%%%02X' % ord(c)), alg, tag)
-    with open(base + '.key', 'w') as f:
-        print(name, 'IN DNSKEY', flags, proto, alg, b64(pub), file=f)
+    for f in [base + '.key'] + [base + '.private'] * bool(priv):
+        if os.path.lexists(f):
+            sys.exit('%s is already there' % f)
+    with open(base + '.key', 'x') as f:
+        print(escape(name), 'IN DNSKEY', flags, proto, alg, b64(pub), file=f)
     if priv:
         fd = os.open(base + '.private', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as f:
